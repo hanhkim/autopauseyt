@@ -1,0 +1,39 @@
+:root { color-scheme: dark; font-family: system-ui, sans-serif; }
+body { margin: 0; background: #0f1115; color: #e8eaed; }
+.app { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { margin: 0 0 16px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.row.between { justify-content: space-between; }
+input[type='text'] { flex: 1; min-width: 240px; }
+input[type='text'], input[type='number'], textarea {
+  background: #1b1e25; color: inherit; border: 1px solid #333a47; border-radius: 8px; padding: 10px;
+  font: inherit;
+}
+input[type='number'] { width: 70px; margin: 0 6px; padding: 6px; }
+textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+button {
+  background: #262b36; color: inherit; border: 1px solid #333a47; border-radius: 8px;
+  padding: 10px 14px; cursor: pointer; font: inherit;
+}
+button:hover:not(:disabled) { background: #2f3644; }
+button:disabled { opacity: 0.4; cursor: default; }
+button.primary { background: #2563eb; border-color: #2563eb; }
+.settings { display: flex; gap: 20px; flex-wrap: wrap; margin: 16px 0; align-items: center; }
+.settings label { display: flex; align-items: center; gap: 4px; }
+.error { color: #ff6b6b; margin: 8px 0; }
+.player-wrap { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 12px; overflow: hidden; }
+.player, .player iframe { position: absolute; inset: 0; width: 100%; height: 100%; }
+.placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: #8a92a3; }
+.overlay {
+  position: absolute; inset: 0; background: rgba(10, 12, 16, 0.88); display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 4px; text-align: center; padding: 16px;
+}
+.overlay h2 { margin: 0; }
+.meta { color: #8a92a3; font-size: 14px; }
+.notes { margin-top: 16px; }
+.recorder { margin-top: 16px; }
+.rec-list { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 10px; }
+.rec-list audio { width: 100%; }
+.rec-head { display: flex; justify-content: space-between; align-items: center; font-size: 14px; margin-bottom: 4px; gap: 8px; }
+.rec-head button { padding: 4px 8px; }
+button.rec-stop { background: #dc2626; border-color: #dc2626; }

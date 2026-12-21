@@ -1,0 +1,184 @@
+import { useEffect, useRef, useState } from 'react';
+import { useLocalStorage } from './hooks/useLocalStorage';
+import { useSegmentController, type SegmentConfig } from './hooks/useSegmentController';
+import { useYouTubePlayer } from './hooks/useYouTubePlayer';
+import Recorder from './components/Recorder';
+import { parseYouTubeUrl } from './lib/parseYouTubeId';
+import { formatTime, segmentIndex, segmentRange } from './lib/segments';
+
+const DEFAULT_CFG: SegmentConfig = { seconds: 60, enabled: true, autoResume: false, restSeconds: 30 };
+type Notes = Record<string, Record<number, string>>;
+
+export default function App() {
+  const [cfg, setCfg] = useLocalStorage<SegmentConfig>('apv:cfg', DEFAULT_CFG);
+  const [notes, setNotes] = useLocalStorage<Notes>('apv:notes', {});
+  const [input, setInput] = useState('');
+  const [urlError, setUrlError] = useState<string | null>(null);
+  const [video, setVideo] = useState<{ id: string; start: number } | null>(null);
+  const container = useRef<HTMLDivElement>(null);
+  const stateCb = useRef<(s: number) => void>(() => {});
+
+  const { player, ready, error } = useYouTubePlayer(container, video?.id ?? null, video?.start ?? 0, (s) =>
+    stateCb.current(s),
+  );
+  const ctl = useSegmentController(player, cfg);
+  stateCb.current = ctl.onStateChange;
+
+  const n = Math.max(5, cfg.seconds || 60);
+  const curIdx = segmentIndex(ctl.currentTime, n);
+  const videoNotes = (video && notes[video.id]) || {};
+
+  const load = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = parseYouTubeUrl(input);
+    if (!parsed) {
+      setUrlError('Link YouTube không hợp lệ.');
+      return;
+    }
+    setUrlError(null);
+    setVideo(parsed);
+  };
+
+  const setNote = (idx: number, text: string) => {
+    if (!video) return;
+    setNotes({ ...notes, [video.id]: { ...videoNotes, [idx]: text } });
+  };
+
+  const exportNotes = () => {
+    if (!video) return;
+    const lines = Object.entries(videoNotes)
+      .filter(([, t]) => t.trim())
+      .sort(([a], [b]) => Number(a) - Number(b))
+      .map(([i, t]) => {
+        const [s, e] = segmentRange(Number(i), n);
+        return `## ${formatTime(s)} - ${formatTime(e)}\n\n${t.trim()}\n`;
+      });
+    const blob = new Blob([`# Ghi chú video ${video.id}\n\n${lines.join('\n')}`], { type: 'text/markdown' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `notes-${video.id}.md`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  // Keyboard shortcuts while waiting for translation.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement).tagName;
+      if (tag === 'TEXTAREA' || tag === 'INPUT' || ctl.review === null) return;
+      if (e.key === 'ArrowRight') ctl.resume();
+      if (e.key.toLowerCase() === 'r') ctl.playSegment(ctl.review);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [ctl]);
+
+  const reviewRange = ctl.review !== null ? segmentRange(ctl.review, n) : null;
+  const noteIdx = ctl.review ?? curIdx;
+
+  return (
+    <main className="app">
+      <h1>⏸️ Auto Pause Video</h1>
+
+      <form className="row" onSubmit={load}>
+        <input
+          type="text"
+          placeholder="Dán link YouTube..."
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+        />
+        <button type="submit">Tải video</button>
+      </form>
+      {urlError && <p className="error">{urlError}</p>}
+      {error && <p className="error">{error}</p>}
+
+      <section className="settings">
+        <label>
+          Dừng mỗi
+          <input
+            type="number"
+            min={5}
+            value={cfg.seconds}
+            onChange={(e) => setCfg({ ...cfg, seconds: Number(e.target.value) })}
+          />
+          giây
+        </label>
+        <label>
+          <input type="checkbox" checked={cfg.enabled} onChange={(e) => setCfg({ ...cfg, enabled: e.target.checked })} />
+          Tự động dừng
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={cfg.autoResume}
+            onChange={(e) => setCfg({ ...cfg, autoResume: e.target.checked })}
+          />
+          Tự chạy tiếp sau
+          <input
+            type="number"
+            min={1}
+            value={cfg.restSeconds}
+            disabled={!cfg.autoResume}
+            onChange={(e) => setCfg({ ...cfg, restSeconds: Math.max(1, Number(e.target.value)) })}
+          />
+          giây
+        </label>
+      </section>
+      {cfg.seconds < 5 && <p className="error">Tối thiểu 5 giây (đang dùng 5).</p>}
+
+      <div className="player-wrap">
+        <div className="player" ref={container} />
+        {!video && <div className="placeholder">Dán link YouTube để bắt đầu</div>}
+        {reviewRange && (
+          <div className="overlay">
+            <h2>
+              Đã xem {formatTime(reviewRange[0])} – {formatTime(reviewRange[1])}
+            </h2>
+            <p>Hãy phiên dịch đoạn này, rồi tiếp tục.</p>
+            {ctl.countdown !== null && <p>Tự chạy tiếp sau {ctl.countdown}s…</p>}
+            <div className="row">
+              <button onClick={() => ctl.playSegment(ctl.review! - 1)} disabled={ctl.review === 0}>
+                ⏮ Đoạn trước
+              </button>
+              <button onClick={() => ctl.playSegment(ctl.review!)}>🔁 Xem lại (R)</button>
+              <button className="primary" onClick={ctl.resume}>
+                ▶ Tiếp tục (→)
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {ready && (
+        <p className="meta">
+          Thời gian: {formatTime(ctl.currentTime)} · Đoạn #{curIdx + 1} (
+          {formatTime(segmentRange(curIdx, n)[0])} – {formatTime(segmentRange(curIdx, n)[1])})
+        </p>
+      )}
+
+      {video && (
+        <Recorder
+          videoId={video.id}
+          segment={noteIdx}
+          segmentSeconds={n}
+          onStart={() => player?.pauseVideo()}
+        />
+      )}
+
+      {video && (
+        <section className="notes">
+          <div className="row between">
+            <h3>Ghi chú / bản dịch – đoạn #{noteIdx + 1}</h3>
+            <button onClick={exportNotes}>Xuất .md</button>
+          </div>
+          <textarea
+            rows={6}
+            placeholder="Viết bản dịch hoặc ghi chú..."
+            value={videoNotes[noteIdx] ?? ''}
+            onChange={(e) => setNote(noteIdx, e.target.value)}
+          />
+        </section>
+      )}
+    </main>
+  );
+}
