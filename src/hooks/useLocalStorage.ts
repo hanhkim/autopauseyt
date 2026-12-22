@@ -4,7 +4,10 @@ export function useLocalStorage<T>(key: string, initial: T) {
   const [value, setValue] = useState<T>(() => {
     try {
       const raw = localStorage.getItem(key);
-      return raw ? { ...(typeof initial === 'object' ? initial : {}), ...JSON.parse(raw) } : initial;
+      if (!raw) return initial;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(initial)) return Array.isArray(parsed) ? (parsed as T) : initial;
+      return typeof initial === 'object' ? { ...initial, ...parsed } : parsed;
     } catch {
       return initial;
     }
